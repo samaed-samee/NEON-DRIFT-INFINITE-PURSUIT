@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Drift: Infinite Pursuit</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;800&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #020617;
+            color: #fff;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        canvas {
+            display: block;
+            box-shadow: 0 0 50px rgba(99, 102, 241, 0.2);
+        }
+
+        .hud {
+            position: absolute;
+            top: 2rem;
+            left: 2rem;
+            pointer-events: none;
+        }
+
+        .neon-text {
+            text-shadow: 0 0 10px rgba(99, 102, 241, 0.8), 0 0 20px rgba(99, 102, 241, 0.5);
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.8);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            transition: opacity 0.3s ease;
+        }
+
+        .btn-glow {
+            background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
+            transition: all 0.2s ease;
+        }
+
+        .btn-glow:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(99, 102, 241, 0.6);
+        }
+
+        .hidden {
+            display: none !important;
+            opacity: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="game-container">
+        <!-- HUD -->
+        <div class="hud z-10">
+            <div class="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-400 mb-1">Pulse Score</div>
+            <div id="score-val" class="text-4xl font-extrabold neon-text">00000</div>
+            <div id="high-score" class="text-[10px] font-bold text-slate-500 uppercase mt-2 tracking-widest">Best: 0
+            </div>
+        </div>
+
+        <!-- Start Overlay -->
+        <div id="start-overlay" class="overlay">
+            <h1 class="text-6xl font-black mb-4 tracking-tighter neon-text uppercase italic">Neon Drift</h1>
+            <p class="text-slate-400 mb-4 uppercase tracking-[0.2em] text-xs font-bold">Avoid the barriers • Accelerate
+                to infinity</p>
+            <div
+                class="bg-indigo-500/10 border border-indigo-500/20 rounded-xl px-4 py-2 mb-8 text-[10px] font-bold text-indigo-300 uppercase tracking-widest">
+                Double Jump Enabled
+            </div>
+            <button id="start-btn"
+                class="btn-glow px-12 py-4 rounded-2xl font-black uppercase tracking-[0.2em] text-sm">Initiate
+                Drive</button>
+            <div class="mt-8 flex gap-8 text-[10px] font-bold text-slate-600 uppercase tracking-widest">
+                <span>[Space] Jump x2</span>
+                <span>[Tap] Mobile Jump x2</span>
+            </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="death-overlay" class="overlay hidden">
+            <div class="w-16 h-1 bg-indigo-500 mb-4 rounded-full"></div>
+            <h2 class="text-4xl font-black mb-2 tracking-tighter uppercase italic">System Failure</h2>
+            <p id="final-score" class="text-slate-400 mb-8 font-bold">Score: 0</p>
+            <button id="retry-btn"
+                class="btn-glow px-12 py-4 rounded-2xl font-black uppercase tracking-[0.2em] text-sm">Reboot
+                Core</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        /** @type {HTMLCanvasElement} */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startOverlay = document.getElementById('start-overlay');
+        const deathOverlay = document.getElementById('death-overlay');
+        const scoreDisplay = document.getElementById('score-val');
+        const highScoreDisplay = document.getElementById('high-score');
+        const finalScoreDisplay = document.getElementById('final-score');
+
+        // Game State
+        let gameState = 'START';
+        let score = 0;
+        let highScore = localStorage.getItem('neonDriftBest') || 0;
+        let gameSpeed = 5;
+        let frameCount = 0;
+        highScoreDisplay.innerText = `Best: ${highScore}`;
+
+        // Configuration
+        const GRAVITY = 0.6;
+        const JUMP_FORCE = -12;
+        const DOUBLE_JUMP_FORCE = -10; // Slightly weaker second jump
+        const GROUND_Y_OFFSET = 100;
+
+        // Player Object
+        const player = {
+            x: 100,
+            y: 0,
+            width: 40,
+            height: 40,
+            velocityY: 0,
+            isGrounded: false,
+            jumpCount: 0, // Track number of jumps
+            rotation: 0,
+            trail: []
+        };
+
+        let obstacles = [];
+        let particles = [];
+
+        // Resize handling
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.y = canvas.height - GROUND_Y_OFFSET - player.height;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Input handling
+        function handleAction() {
+            if (gameState === 'PLAYING') {
+                if (player.isGrounded) {
+                    // First Jump
+                    player.velocityY = JUMP_FORCE;
+                    player.isGrounded = false;
+                    player.jumpCount = 1;
+                    spawnParticles(player.x + player.width / 2, player.y + player.height, '#6366f1', 12);
+                } else if (player.jumpCount === 1) {
+                    // Double Jump
+                    player.velocityY = DOUBLE_JUMP_FORCE;
+                    player.jumpCount = 2;
+                    player.rotation += Math.PI; // Give it an extra spin on double jump
+                    spawnParticles(player.x + player.width / 2, player.y + player.height / 2, '#a855f7', 15);
+                }
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') handleAction();
+        });
+        window.addEventListener('touchstart', (e) => {
+            if (e.target.tagName !== 'BUTTON') {
+                e.preventDefault();
+                handleAction();
+            }
+        }, { passive: false });
+
+        // Entities
+        class Obstacle {
+            constructor() {
+                this.width = 30 + Math.random() * 40;
+                this.height = 40 + Math.random() * 60;
+                this.x = canvas.width + 100;
+                this.y = canvas.height - GROUND_Y_OFFSET - this.height;
+                this.color = '#f43f5e';
+            }
+            update() {
+                this.x -= gameSpeed;
+            }
+            draw() {
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.roundRect(this.x, this.y, this.width, this.height, 8);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        function spawnParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    size: Math.random() * 4 + 2,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            // Player Physics
+            player.velocityY += GRAVITY;
+            player.y += player.velocityY;
+
+            const groundY = canvas.height - GROUND_Y_OFFSET - player.height;
+            if (player.y > groundY) {
+                player.y = groundY;
+                player.velocityY = 0;
+                player.isGrounded = true;
+                player.jumpCount = 0; // Reset jump count when landing
+            }
+
+            // Animation
+            if (!player.isGrounded) {
+                player.rotation += 0.12;
+            } else {
+                player.rotation *= 0.8;
+            }
+
+            // Trail
+            player.trail.push({ x: player.x, y: player.y });
+            if (player.trail.length > 12) player.trail.shift();
+
+            // Obstacles
+            frameCount++;
+            if (frameCount % Math.max(50, Math.floor(100 - gameSpeed * 2)) === 0) {
+                obstacles.push(new Obstacle());
+            }
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].update();
+
+                // Collision
+                if (
+                    player.x < obstacles[i].x + obstacles[i].width &&
+                    player.x + player.width > obstacles[i].x &&
+                    player.y < obstacles[i].y + obstacles[i].height &&
+                    player.y + player.height > obstacles[i].y
+                ) {
+                    gameOver();
+                }
+
+                if (obstacles[i].x + obstacles[i].width < 0) {
+                    obstacles.splice(i, 1);
+                    score += 100;
+                    scoreDisplay.innerText = score.toString().padStart(5, '0');
+                    gameSpeed += 0.05;
+                }
+            }
+
+            updateParticles();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Background Grid
+            ctx.strokeStyle = 'rgba(99, 102, 241, 0.1)';
+            ctx.lineWidth = 1;
+            const gridSize = 50;
+            const scrollOffset = (frameCount * gameSpeed) % gridSize;
+
+            for (let x = -scrollOffset; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+
+            // Ground Line
+            const groundLineY = canvas.height - GROUND_Y_OFFSET;
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#6366f1';
+            ctx.strokeStyle = '#6366f1';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, groundLineY);
+            ctx.lineTo(canvas.width, groundLineY);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Draw Player Trail
+            player.trail.forEach((t, i) => {
+                ctx.globalAlpha = i / player.trail.length * 0.35;
+                ctx.fillStyle = player.jumpCount === 2 ? '#a855f7' : '#6366f1';
+                ctx.fillRect(t.x, t.y, player.width, player.height);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Draw Player
+            ctx.save();
+            ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
+            ctx.rotate(player.rotation);
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = player.jumpCount === 2 ? '#a855f7' : '#6366f1';
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.roundRect(-player.width / 2, -player.height / 2, player.width, player.height, 10);
+            ctx.fill();
+            // Player Detail (Core)
+            ctx.fillStyle = player.jumpCount === 2 ? '#a855f7' : '#6366f1';
+            ctx.beginPath();
+            ctx.arc(0, 0, 8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Obstacles
+            obstacles.forEach(obs => obs.draw());
+
+            // Particles
+            drawParticles();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            gameState = 'PLAYING';
+            score = 0;
+            gameSpeed = 6;
+            obstacles = [];
+            particles = [];
+            frameCount = 0;
+            player.jumpCount = 0;
+            player.trail = [];
+            scoreDisplay.innerText = "00000";
+            startOverlay.classList.add('hidden');
+            deathOverlay.classList.add('hidden');
+        }
+
+        function gameOver() {
+            gameState = 'DEAD';
+            deathOverlay.classList.remove('hidden');
+            finalScoreDisplay.innerText = `Final Pulse: ${score}`;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('neonDriftBest', highScore);
+                highScoreDisplay.innerText = `Best: ${highScore}`;
+            }
+            spawnParticles(player.x + player.width / 2, player.y + player.height / 2, '#f43f5e', 35);
+        }
+
+        document.getElementById('start-btn').onclick = startGame;
+        document.getElementById('retry-btn').onclick = startGame;
+
+        window.onload = () => {
+            gameLoop();
+        }
+    </script>
+</body>
+
+</html>
