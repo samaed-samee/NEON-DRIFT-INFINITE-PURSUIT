@@ -15,7 +15,7 @@
 
 **A neon-drenched, high-octane endless runner built entirely with HTML5 Canvas & Vanilla JavaScript — no frameworks, no dependencies, pure adrenaline.**
 
-[🕹️ **Play Now**](#) &nbsp;•&nbsp; [⭐ Star This Repo](https://github.com/samaed-samee/neon-drift-infinite-pursuit) &nbsp;•&nbsp; [🐛 Report Bug](https://github.com/samaed-samee/neon-drift-infinite-pursuit/issues)
+[🕹️ **Play Now**](https://samaed-samee.github.io/NEON-DRIFT-INFINITE-PURSUIT/) &nbsp;•&nbsp; [⭐ Star This Repo](https://github.com/samaed-samee/neon-drift-infinite-pursuit) &nbsp;•&nbsp; [🐛 Report Bug](https://github.com/samaed-samee/neon-drift-infinite-pursuit/issues)
 
 </div>
 
@@ -96,7 +96,7 @@ xdg-open index.html      # Linux
 ### Option 3 — Host via GitHub Pages
 1. Go to your repo **Settings** → **Pages**
 2. Set source branch to `main` and folder to `/ (root)`
-3. Visit `https://samaed-samee.github.io/neon-drift-infinite-pursuit`
+3. Visit `https://samaed-samee.github.io/NEON-DRIFT-INFINITE-PURSUIT/`
 
 ---
 
